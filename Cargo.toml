@@ -1,7 +1,14 @@
 [package]
-name = "mustang"
+name = "mustang-macro"
 version = "0.1.0"
 edition = "2024"
+authors = ["Sujan <darkthop@proton.me>"]
+description = "Go-style json struct tags for Rust and Serde."
+license = "MIT OR Apache-2.0" # Standard open-source licenses
+repository = "https://github.com/Darkthop/mustang"
+readme = "README.md"
+keywords = ["serde", "go", "json", "proc-macro", "struct"]
+categories = ["encoding", "development-tools::procedural-macro-helpers"]
 
 [lib]
 proc-macro = true

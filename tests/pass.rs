@@ -1,4 +1,4 @@
-use mustang::go_struct;
+use mustang_macro::go_struct;
 
 go_struct! {
   pub struct TestUser {
