@@ -1,0 +1,17 @@
+[package]
+name = "mustang"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+proc-macro = true
+
+[dependencies]
+proc-macro2 = "1.0.107"
+quote = "1.0.47"
+syn = "3.0.3"
+
+[dev-dependencies]
+trybuild = "1.0"
+serde_json = "1.0"
+serde = { version = "1.0", features = ["derive"] }
