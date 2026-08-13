@@ -1,28 +1,22 @@
-use mustang_macro::json;
+use mustang_macro::simple_json;
 use serde_json::Value;
 
-json! {
+simple_json! {
   pub struct BasicRename {
     pub id: i64                "json:user_id",
     pub email: String          "json:email_address",
   }
-}
-
-json! {
   pub struct SkipAndOmitempty {
     pub password: String       "json:-",
     pub middle_name: Option<String> "json:middle_name,omitempty",
     pub nickname: Option<String> "json:nickname",
   }
-}
-
-json! {
   pub struct EmptyTag {
     pub data: String           "json:\"\"",
   }
 }
 
-json! {
+simple_json! {
   pub struct MultipleStructs {
     pub name: String           "json:full_name",
     pub age: u32               "json:age",
@@ -34,7 +28,7 @@ json! {
   }
 }
 
-json! {
+simple_json! {
   pub struct MixedVisibility {
     pub public_field: i32,
     pvt secret_field: String     "json:-",
@@ -42,14 +36,14 @@ json! {
   }
 }
 
-json! {
+simple_json! {
   #[derive(PartialEq)]
   pub struct WithOuterAttr {
     pub id: i64                "json:id",
   }
 }
 
-json! {
+simple_json! {
   pub struct ComplexTypes {
     pub tags: Option<Vec<String>> "json:tags,omitempty",
     pub metadata: std::collections::HashMap<String, i64> "json:metadata",
@@ -57,7 +51,7 @@ json! {
   }
 }
 
-json! {
+simple_json! {
   pub struct OnlyOmitempty {
     pub maybe_value: Option<i32> "json:maybe_value,omitempty",
   }
