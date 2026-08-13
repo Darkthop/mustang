@@ -1,21 +1,27 @@
 extern crate proc_macro;
 
+
 use proc_macro::TokenStream; //This is a core rust type sort of like a vec but for code tokens.
 use quote::quote;
+use syn::Visibility::{Inherited};
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
 use syn::token::{Brace};
 use syn::{braced, Token, Type, Visibility, Ident, LitStr, Result};
 
+
 struct GoField {
     vis: Visibility,
+    is_pvt: bool,
     ident: Ident,
     _colon: Token![:],
     ty: Type,
     tag: Option<LitStr>
+
 }
 
 struct GoStruct {
+    attrs: Vec<syn::Attribute>,
     vis: Visibility,
     _struct_token: Token![struct],
     ident: Ident,
@@ -25,7 +31,7 @@ struct GoStruct {
 
 impl Parse for GoField {
     fn parse(input: ParseStream) -> Result<Self> {
-        let vis: Visibility = input.parse()?;
+        let (vis, is_pvt): (Visibility, bool) = decide_visibility(input)?;
         let ident: Ident = input.parse()?;
         let colon: Token![:] = input.parse()?;
         let ty: Type = input.parse()?;
@@ -36,13 +42,30 @@ impl Parse for GoField {
             None
         };
 
-        Ok(GoField { vis, ident, _colon: colon, ty, tag })
+        Ok(GoField { vis, is_pvt ,ident, _colon: colon, ty, tag })
     }
+}
+
+fn decide_visibility(input: ParseStream) -> syn::Result<(Visibility, bool)> {
+    syn::custom_keyword!(pvt);
+    let mut vis: Visibility;
+    if input.peek(pvt) {
+        let _pvt_token: pvt = input.parse()?;
+        return Ok((Inherited, true));
+    } 
+    vis = input.parse()?;
+    vis = match vis {
+        Inherited => syn::parse_quote!(pub),
+        other => other
+    };
+    Ok((vis, false))
 }
 
 impl Parse for GoStruct {
     fn parse(input: ParseStream) -> Result<Self> {
-        let vis: Visibility = input.parse()?;
+        let attrs = input.call(syn::Attribute::parse_outer)?;
+        let (vis, _is_pvt): (Visibility, bool) = decide_visibility(input)?;
+        
         let struct_token = input.parse()?;
         let ident: Ident = input.parse()?;
         let content;
@@ -50,13 +73,40 @@ impl Parse for GoStruct {
 
         let fields = content.parse_terminated(GoField::parse, Token![,])?;
 
-        Ok(GoStruct { vis, _struct_token: struct_token, ident, _brace_token: braced, fields: fields })
+        Ok(GoStruct { attrs ,vis, _struct_token: struct_token, ident, _brace_token: braced, fields: fields })
+    }
+}
+
+struct MultiStruct {
+    structs: Vec<GoStruct>
+}
+
+impl Parse for MultiStruct {
+    fn parse(input: ParseStream) -> Result<Self> {
+        let mut structs = Vec::new();
+
+        while !input.is_empty() {
+            structs.push(input.parse::<GoStruct>()?);
+        }
+
+        Ok(MultiStruct { structs })
     }
 }
 
 #[proc_macro]
-pub fn go_struct(input: TokenStream) -> TokenStream {
-    let input = syn::parse_macro_input!(input as GoStruct);
+pub fn json(input: TokenStream) -> TokenStream {
+    let input = syn::parse_macro_input!(input as MultiStruct);
+
+    let expanded = input.structs.into_iter().map( expand_struct );
+
+    proc_macro::TokenStream::from(quote! {
+        #(#expanded)*
+    })
+    
+}
+
+fn expand_struct(input: GoStruct) -> proc_macro2::TokenStream {
+    let attrs = input.attrs;
     let struct_vis = input.vis;
     let struct_name = input.ident;
 
@@ -67,53 +117,57 @@ pub fn go_struct(input: TokenStream) -> TokenStream {
         let field_name = field.ident;
         let field_type = field.ty;
 
-        let mut serde_attrs = Vec::new();
+        if field.is_pvt {
+            generated_fields.push(quote! { 
+                #field_vis #field_name: #field_type
+            });
+            continue;
+        }
+        
+        let mut serde_attrs = Vec::new(); // Won't become Vec<unknown> if I conditionally populate and (go to line 156)
 
         if let Some(tag_literal) = field.tag {
             let raw_tag = tag_literal.value();
-
             if let Some(stripped) = raw_tag.strip_prefix("json:") {
                 let stripped = stripped.trim_matches('"');
                 match stripped {
-                    // if "json:-" push the skip attribute to skip serialization
                     "-" => {
                         serde_attrs.push(quote! { #[serde(skip)] });
                     }
 
                     _any_other_tag => {
-                        let parts: Vec<&str> = stripped.split(",").collect();
 
+                        let parts: Vec<&str> = stripped.split(",").collect();
                         if !parts.is_empty() {
-                            let name_target = parts.first()
-                                .copied()
-                                .filter(|s| !s.is_empty()).
-                                map(|s| s.to_string()).
-                                unwrap_or_else(|| field_name.to_string());
-                            serde_attrs.push(quote! {#[serde(rename = #name_target)]});
+                            let json_name = match parts[0] {
+                                "" => field_name.to_string(),
+                                any_other_name => {
+                                    any_other_name.to_string()
+                                }
+                            };
+                            serde_attrs.push(quote! {#[serde(rename = #json_name)]});
                         }
-                        
                         if parts.contains(&"omitempty") {
-                            serde_attrs.push(quote! {#[serde(skip_serializing_if = "Option::is_none")] });
+                            serde_attrs.push( quote! { #[serde(skip_serializing_if = "Option::is_none")] } );
                         }
                     }
                 }
-                
             }
         }
-
-        generated_fields.push(quote! {
+        generated_fields.push(quote! { // if serde_attrs is an empty vector no problems will be caused?
             #(#serde_attrs)*
             #field_vis #field_name: #field_type
-        });
-
+         });
     }
 
-    let expanded = quote! {
-        #[derive(serde::Serialize, serde::Deserialize, Debug)]
+    let include_serde = quote! { #[derive(serde::Serialize, serde::Deserialize, Debug)] };
+    
+    quote! {
+        #(#attrs)*
+        #include_serde
         #struct_vis struct #struct_name {
             #(#generated_fields,)*
         }
-    };
+    }
 
-    return TokenStream::from(expanded);
 }
