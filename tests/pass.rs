@@ -1,6 +1,6 @@
-use mustang_macro::go_struct;
+use mustang_macro::json;
 
-go_struct! {
+json! {
   pub struct TestUser {
     pub id: i64                  "json:user_id",
     pub email: Option<String>    "json:email,omitempty",
