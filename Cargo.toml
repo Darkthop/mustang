@@ -1,6 +1,6 @@
 [package]
 name = "mustang-macro"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 authors = ["Sujan <darkthop@proton.me>"]
 description = "Go-style json struct tags for Rust and Serde."
