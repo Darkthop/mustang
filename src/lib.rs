@@ -61,6 +61,18 @@ fn decide_visibility(input: ParseStream) -> syn::Result<(Visibility, bool)> {
     Ok((vis, false))
 }
 
+fn is_option(ty: &Type) -> bool {
+    match ty {
+        Type::Path(type_path) => type_path
+            .path
+            .segments
+            .last()
+            .is_some_and(|segment| segment.ident == "Option"),
+
+        _ => false,
+    }
+}
+
 impl Parse for GoStruct {
     fn parse(input: ParseStream) -> Result<Self> {
         let attrs = input.call(syn::Attribute::parse_outer)?;
@@ -97,7 +109,14 @@ impl Parse for MultiStruct {
 pub fn simple_json(input: TokenStream) -> TokenStream {
     let input = syn::parse_macro_input!(input as MultiStruct);
 
-    let expanded = input.structs.into_iter().map( expand_struct );
+    let mut expanded = Vec::new();
+
+    for s in input.structs {
+        match expand_struct(s) {
+            Ok(tokens) => expanded.push(tokens),
+            Err(error) => return proc_macro::TokenStream::from(error.into_compile_error())
+        }
+    }
 
     proc_macro::TokenStream::from(quote! {
         #(#expanded)*
@@ -105,7 +124,7 @@ pub fn simple_json(input: TokenStream) -> TokenStream {
     
 }
 
-fn expand_struct(input: GoStruct) -> proc_macro2::TokenStream {
+fn expand_struct(input: GoStruct) -> Result<proc_macro2::TokenStream> {
     let attrs = input.attrs;
     let struct_vis = input.vis;
     let struct_name = input.ident;
@@ -115,7 +134,7 @@ fn expand_struct(input: GoStruct) -> proc_macro2::TokenStream {
     for field in input.fields {
         let field_vis = field.vis;
         let field_name = field.ident;
-        let field_type = field.ty;
+        let field_type = &field.ty;
 
         if field.is_pvt {
             generated_fields.push(quote! { 
@@ -148,6 +167,12 @@ fn expand_struct(input: GoStruct) -> proc_macro2::TokenStream {
                             serde_attrs.push(quote! {#[serde(rename = #json_name)]});
                         }
                         if parts.contains(&"omitempty") {
+                            if !is_option(field_type) {
+                                return Err(
+                                    syn::Error::new(tag_literal.span(), 
+                                    "`omitempty` requires a Option<T> field"),
+                                );
+                            }
                             serde_attrs.push( quote! { #[serde(skip_serializing_if = "Option::is_none")] } );
                         }
                     }
@@ -162,12 +187,12 @@ fn expand_struct(input: GoStruct) -> proc_macro2::TokenStream {
 
     let include_serde = quote! { #[derive(serde::Serialize, serde::Deserialize, Debug)] };
     
-    quote! {
+    Ok(quote! {
         #(#attrs)*
         #include_serde
         #struct_vis struct #struct_name {
             #(#generated_fields,)*
         }
-    }
+    })
 
 }
