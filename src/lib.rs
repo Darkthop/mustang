@@ -94,7 +94,7 @@ impl Parse for MultiStruct {
 }
 
 #[proc_macro]
-pub fn json(input: TokenStream) -> TokenStream {
+pub fn simple_json(input: TokenStream) -> TokenStream {
     let input = syn::parse_macro_input!(input as MultiStruct);
 
     let expanded = input.structs.into_iter().map( expand_struct );
