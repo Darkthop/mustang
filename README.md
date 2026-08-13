@@ -34,9 +34,9 @@ serde_json = "1.0"
 
 🛠️ Usage
 ```rust
-use mustang::go_struct;
+use mustang::simple_json!;
 
-go_struct! {
+simple_json! {
     pub struct User {
         pub id: i64 "json:id",
         pub username: String "json:display_name,omitempty",
