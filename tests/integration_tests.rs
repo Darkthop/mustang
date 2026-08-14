@@ -2,16 +2,16 @@ use mustang_macro::simple_json;
 use serde_json::Value;
 
 simple_json! {
-  pub struct BasicRename {
-    pub id: i64                "json:user_id",
-    pub email: String          "json:email_address",
+   struct BasicRename {
+    id: i64                "json:user_id",
+    email: String          "json:email_address",
   }
-  pub struct SkipAndOmitempty {
+   struct SkipAndOmitempty {
     pub password: String       "json:-",
     pub middle_name: Option<String> "json:middle_name,omitempty",
     pub nickname: Option<String> "json:nickname",
   }
-  pub struct EmptyTag {
+   struct EmptyTag {
     pub data: String           "json:\"\"",
   }
 }
@@ -55,6 +55,42 @@ simple_json! {
   pub struct OnlyOmitempty {
     pub maybe_value: Option<i32> "json:maybe_value,omitempty",
   }
+}
+
+simple_json! {
+    struct Bad {
+        pub id: i64 "json:id",
+        pub label: Option<String> "json:label,omitempty",
+    }
+}
+
+#[test]
+fn plain_struct_parses_without_visibility() {
+    let original = Bad {
+        id: 20,
+        label: Some("Thop".to_string()),
+    };
+
+    let json = serde_json::to_string(&original).unwrap();
+    let recovered: Bad = serde_json::from_str(&json).unwrap();
+
+    assert_eq!(recovered.id, original.id);
+    assert_eq!(recovered.label, original.label);
+}
+
+simple_json! {
+    struct Config {
+        label: Option<String> "json:label,omitempty",
+    }
+}
+
+#[test]
+fn omitempty_skips_none() {
+    let value = Config { label: None };
+
+    let json = serde_json::to_string(&value).unwrap();
+
+    assert_eq!(json, "{}");
 }
 
 #[test]
